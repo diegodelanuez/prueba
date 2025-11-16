@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Crear degustación - Ciclo1 Web App</title>
+<link rel="stylesheet" href="styles.css"/>
+<script src="app.js" defer></script>
+<script>
+document.addEventListener('DOMContentLoaded', ()=> {
+  const username = window.app.getSessionUsername();
+  if(!username){ window.location.href='login.html'; return; }
+  setMode('tasting');
+  loadSelects();
+});
+
+function loadSelects(){
+  const beers = window.app.DB.get('beers')||[]; const locals = window.app.DB.get('locals')||[];
+  const sb = document.getElementById('tastingBeer'); const sl = document.getElementById('tastingLocal');
+  sb.innerHTML = ''; sl.innerHTML = '';
+  beers.forEach(b=>{ const o=document.createElement('option'); o.value=b.name; o.textContent=b.name+' ('+b.style+')'; sb.appendChild(o); });
+  locals.forEach(l=>{ const o=document.createElement('option'); o.value=l.name; o.textContent=l.name; sl.appendChild(o); });
+}
+function setMode(mode){
+  const tCard = document.getElementById('cardTasting');
+  const lCard = document.getElementById('cardLocal');
+  if(mode==='tasting'){
+    tCard.style.display = '';
+    lCard.style.display = 'none';
+    document.getElementById('btnModeTasting').className='btn';
+    document.getElementById('btnModeLocal').className='tag';
+  }else{
+    tCard.style.display = 'none';
+    lCard.style.display = '';
+    document.getElementById('btnModeTasting').className='tag';
+    document.getElementById('btnModeLocal').className='btn';
+  }
+}
+function createTastingHandler(){
+  const beer = document.getElementById('tastingBeer').value;
+  const local = document.getElementById('tastingLocal').value;
+  const rating = document.getElementById('tastingRating').value;
+  const comment = document.getElementById('tastingComment').value;
+  const username = window.app.getSessionUsername();
+  if(!username){ alert('Inicia sesión'); window.location.href='login.html'; return; }
+  const t = { id: window.app.uid('t_'), creatorUsername: username, beerName: beer, localName: local, rating: rating?parseFloat(rating):null, comment, createdAt: new Date().toISOString() };
+  window.app.createTasting(t);
+  alert('Degustación creada');
+  window.location.href = 'home.html';
+}
+function createLocalHandler(){
+  const name = document.getElementById('localName').value.trim();
+  const address = document.getElementById('localAddress').value.trim();
+  if(!name){ alert('Nombre del local es obligatorio'); return; }
+  const local = { id: window.app.uid('loc_'), name, address };
+  window.app.createLocal(local);
+  alert('Local creado');
+  window.location.href = 'home.html';
+}
+</script>
+</head>
+<body>
+<div class="container">
+  <div class="card header">
+    <div><h1>Crear</h1><div class="small">Añade una nueva degustación o local</div></div>
+    <div>
+      <nav>
+        <a href="home.html">Inicio</a>
+        <a href="profile.html">Perfil</a>
+        <a href="#" onclick="window.app.clearSession(); window.location.href='login.html'">Salir</a>
+      </nav>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="gap:8px">
+      <button id="btnModeTasting" class="btn" onclick="setMode('tasting')">Degustación</button>
+      <button id="btnModeLocal" class="tag" onclick="setMode('local')">Local</button>
+    </div>
+  </div>
+
+  <div id="cardTasting" class="card">
+    <h2>Crear degustación</h2>
+    <form onsubmit="event.preventDefault(); createTastingHandler();" class="grid">
+      <label>Cerveza
+        <select id="tastingBeer" class="form-input"></select>
+      </label>
+      <label>Local
+        <select id="tastingLocal" class="form-input"></select>
+      </label>
+      <label>Valoración <input id="tastingRating" type="number" step="0.1" min="0" max="10" class="form-input"></label>
+      <label>Comentario <textarea id="tastingComment" class="form-input"></textarea></label>
+      <button class="btn">Crear degustación</button>
+    </form>
+  </div>
+
+  <div id="cardLocal" class="card" style="display:none">
+    <h2>Crear local</h2>
+    <form onsubmit="event.preventDefault(); createLocalHandler();" class="grid">
+      <label>Nombre <input id="localName" class="form-input" required></label>
+      <label>Dirección <input id="localAddress" class="form-input"></label>
+      <button class="btn">Crear local</button>
+    </form>
+  </div>
+
+  <div class="footer">Proyecto Ciclo1 - localStorage demo</div>
+</div>
+</body>
+</html>
+
+

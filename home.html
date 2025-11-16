@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Home - Ciclo1 Web App</title>
+<link rel="stylesheet" href="styles.css"/>
+<script src="app.js" defer></script>
+<script>
+document.addEventListener('DOMContentLoaded', ()=> {
+  const username = window.app.getSessionUsername();
+  if(!username){ window.location.href='login.html'; return; }
+  document.getElementById('welcome').textContent = username;
+  renderLatestTastings();
+  renderLocalsList();
+  renderBeersList();
+  renderRequestsPanel();
+  wireSearch();
+});
+
+function renderLatestTastings(){
+  const t = window.app.DB.get('tastings')||[];
+  const container = document.getElementById('tastingsList');
+  container.innerHTML = '';
+  if(t.length===0){ container.innerHTML = '<div class="small">Sin degustaciones</div>'; return; }
+  t.slice(0,20).forEach(x=>{
+    const div = document.createElement('div'); div.className='list-item';
+    div.innerHTML = '<div><strong>'+x.beerName+'</strong> @ '+x.localName+'<div class="small">por '+x.creatorUsername+' — '+(x.rating===null?'sin valorar':x.rating)+'</div></div>';
+    const btn = document.createElement('button'); btn.className='tag'; btn.textContent='Ver';
+    btn.onclick = ()=>{ viewTasting(x.id); };
+    div.appendChild(btn); container.appendChild(div);
+  });
+}
+
+function renderLocalsList(){
+  const ls = window.app.DB.get('locals')||[];
+  const c = document.getElementById('localsList'); c.innerHTML='';
+  ls.forEach(l=>{
+    const div = document.createElement('div'); div.className='list-item';
+    div.innerHTML = '<div><strong>'+l.name+'</strong><div class="small">'+l.address+'</div></div>';
+    const btn = document.createElement('button'); btn.className='tag'; btn.textContent='Favorito';
+    btn.onclick = ()=>{ addFavoriteLocal(l.name); };
+    div.appendChild(btn); c.appendChild(div);
+  });
+}
+
+function renderBeersList(){
+  const bs = window.app.DB.get('beers')||[];
+  const c = document.getElementById('beersList'); c.innerHTML='';
+  bs.forEach(b=>{
+    const div = document.createElement('div'); div.className='list-item';
+    div.innerHTML = '<div><strong>'+b.name+'</strong><div class="small">'+b.style+'</div></div>';
+    const btn = document.createElement('button'); btn.className='tag'; btn.textContent='Favorito';
+    btn.onclick = ()=>{ addFavoriteBeer(b.name); };
+    div.appendChild(btn); c.appendChild(div);
+  });
+}
+
+function addFavoriteBeer(name){
+  const username = window.app.getSessionUsername();
+  if(!username){ alert('Inicia sesión'); return; }
+  const users = window.app.DB.get('users')||[]; const u = users.find(x=>x.username===username);
+  u.favoriteBeers = Array.from(new Set([...(u.favoriteBeers||[]), name])); window.app.DB.set('users', users);
+  alert('Añadido a cervezas favoritas');
+}
+
+function addFavoriteLocal(name){
+  const username = window.app.getSessionUsername();
+  if(!username){ alert('Inicia sesión'); return; }
+  const users = window.app.DB.get('users')||[]; const u = users.find(x=>x.username===username);
+  u.favoriteLocals = Array.from(new Set([...(u.favoriteLocals||[]), name])); window.app.DB.set('users', users);
+  alert('Añadido a locales favoritos');
+}
+
+function viewTasting(id){
+  const t = (window.app.DB.get('tastings')||[]).find(x=>x.id===id);
+  if(!t){ alert('No encontrada'); return; }
+  const s = 'Cerveza: '+t.beerName+'\nLocal: '+t.localName+'\nPor: '+t.creatorUsername+'\nValoración: '+(t.rating===null?'sin valorar':t.rating)+'\n\n'+(t.comment||'');
+  alert(s);
+}
+
+function renderRequestsPanel(){
+  const username = window.app.getSessionUsername();
+  const fr = window.app.DB.get('friendRequests')||[];
+  const incoming = fr.filter(r=>r.toUsername===username && r.status==='pending');
+  const container = document.getElementById('incomingRequests');
+  container.innerHTML = '';
+  if(incoming.length===0) { container.innerHTML = '<div class="small">No hay solicitudes</div>'; return; }
+  incoming.forEach(r=>{
+    const div = document.createElement('div'); div.className='list-item';
+    div.innerHTML = '<div>'+r.fromUsername+'</div>';
+    const acc = document.createElement('button'); acc.className='tag'; acc.textContent='Aceptar';
+    acc.onclick = ()=>{ window.app.acceptFriendRequest(r.id); renderRequestsPanel(); alert('Aceptado'); };
+    const rej = document.createElement('button'); rej.className='tag'; rej.textContent='Rechazar';
+    rej.onclick = ()=>{ window.app.rejectFriendRequest(r.id); renderRequestsPanel(); alert('Rechazado'); };
+    const actions = document.createElement('div'); actions.appendChild(acc); actions.appendChild(rej);
+    div.appendChild(actions); container.appendChild(div);
+  });
+}
+
+// Simple search (usuarios, locales, degustaciones)
+function wireSearch(){
+  const input = document.getElementById('searchQuery');
+  if(!input) return;
+  const handler = ()=> doSearch();
+  input.addEventListener('input', handler);
+  input.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); doSearch(); } });
+  doSearch(); // initial empty state
+}
+function doSearch(){
+  const q = (document.getElementById('searchQuery').value || '').trim().toLowerCase();
+  renderSearchUsers(q);
+  renderSearchLocals(q);
+  renderSearchTastings(q);
+}
+function renderSearchUsers(q){
+  const c = document.getElementById('searchUsers'); c.innerHTML='';
+  const users = window.app.DB.get('users')||[];
+  const sessionUsername = window.app.getSessionUsername();
+  const currentUser = users.find(u=>u.username===sessionUsername);
+  const friendRequests = window.app.DB.get('friendRequests')||[];
+  const filtered = !q ? [] : users.filter(u=>{
+    const hay = [u.username, u.name, u.email, u.surname].filter(Boolean).join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  if(!q){ c.innerHTML = '<div class="small">Escribe para buscar usuarios</div>'; return; }
+  if(filtered.length===0){ c.innerHTML = '<div class="small">Sin resultados</div>'; return; }
+  filtered.slice(0,20).forEach(u=>{
+    const d = document.createElement('div'); d.className='list-item';
+    d.innerHTML = '<div><strong>'+u.username+'</strong><div class="small">'+(u.name||'')+' '+(u.surname||'')+'</div></div>';
+    if(u.username !== sessionUsername){
+      const actions = document.createElement('div');
+      const alreadyFriend = currentUser && Array.isArray(currentUser.friends) && currentUser.friends.includes(u.username);
+      const pendingOutgoing = friendRequests.find(r=>r.fromUsername===sessionUsername && r.toUsername===u.username && r.status==='pending');
+      const pendingIncoming = friendRequests.find(r=>r.fromUsername===u.username && r.toUsername===sessionUsername && r.status==='pending');
+      if(alreadyFriend){
+        const badge = document.createElement('span'); badge.className='badge'; badge.textContent='Amigos';
+        actions.appendChild(badge);
+      }else if(pendingOutgoing){
+        const badge = document.createElement('span'); badge.className='badge'; badge.textContent='Solicitud enviada';
+        actions.appendChild(badge);
+      }else if(pendingIncoming){
+        const badge = document.createElement('span'); badge.className='badge'; badge.textContent='Solicitud recibida';
+        actions.appendChild(badge);
+      }else{
+        const btn = document.createElement('button'); btn.className='tag'; btn.textContent='Enviar solicitud';
+        btn.onclick = ()=>{
+          if(!sessionUsername){ alert('Inicia sesión'); return; }
+          const ok = window.app.sendFriendRequest(sessionUsername, u.username);
+          if(!ok){ alert('Ya tienes una solicitud pendiente con este usuario'); return; }
+          alert('Solicitud enviada');
+          doSearch();
+          renderRequestsPanel();
+        };
+        actions.appendChild(btn);
+      }
+      d.appendChild(actions);
+    }else{
+      const badge = document.createElement('span'); badge.className='badge'; badge.textContent='Tú';
+      d.appendChild(badge);
+    }
+    c.appendChild(d);
+  });
+}
+function renderSearchLocals(q){
+  const c = document.getElementById('searchLocals'); c.innerHTML='';
+  const locals = window.app.DB.get('locals')||[];
+  const filtered = !q ? [] : locals.filter(l=>{
+    const hay = [l.name, l.address].filter(Boolean).join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  if(!q){ c.innerHTML = '<div class="small">Escribe para buscar locales</div>'; return; }
+  if(filtered.length===0){ c.innerHTML = '<div class="small">Sin resultados</div>'; return; }
+  filtered.slice(0,20).forEach(l=>{
+    const d = document.createElement('div'); d.className='list-item';
+    d.innerHTML = '<div><strong>'+l.name+'</strong><div class="small">'+(l.address||'')+'</div></div>';
+    c.appendChild(d);
+  });
+}
+function renderSearchTastings(q){
+  const c = document.getElementById('searchTastings'); c.innerHTML='';
+  const t = window.app.DB.get('tastings')||[];
+  const filtered = !q ? [] : t.filter(x=>{
+    const hay = [x.beerName, x.localName, x.creatorUsername, x.comment].filter(Boolean).join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  if(!q){ c.innerHTML = '<div class="small">Escribe para buscar degustaciones</div>'; return; }
+  if(filtered.length===0){ c.innerHTML = '<div class="small">Sin resultados</div>'; return; }
+  filtered.slice(0,20).forEach(x=>{
+    const d = document.createElement('div'); d.className='list-item';
+    d.innerHTML = '<div><strong>'+x.beerName+'</strong> @ '+x.localName+'<div class="small">por '+x.creatorUsername+'</div></div>';
+    const btn = document.createElement('button'); btn.className='tag'; btn.textContent='Ver';
+    btn.onclick = ()=> viewTasting(x.id);
+    d.appendChild(btn);
+    c.appendChild(d);
+  });
+}
+</script>
+</head>
+<body>
+<div class="container">
+  <div class="card header">
+    <div><h1>Ciclo1 Web App</h1><div class="small">Demo local</div></div>
+    <div>
+      <nav>
+        <a href="home.html">Inicio</a>
+        <a href="profile.html">Perfil</a>
+        <a href="#" onclick="window.app.clearSession(); window.location.href='login.html'">Salir</a>
+      </nav>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Bienvenido <span id="welcome"></span></h2>
+  </div>
+
+  <div class="card">
+    <h2>Buscar</h2>
+    <div class="grid">
+      <div>
+        <label>Texto de búsqueda <input id="searchQuery" class="form-input" placeholder="Usuario, local o degustación"></label>
+      </div>
+      <div class="row" style="align-items:flex-end">
+        <a class="btn" href="create.html">Crear</a>
+      </div>
+    </div>
+    <div class="grid" style="margin-top:10px">
+      <div>
+        <h3>Usuarios</h3>
+        <div id="searchUsers"></div>
+      </div>
+      <div>
+        <h3>Locales</h3>
+        <div id="searchLocals"></div>
+      </div>
+      <div>
+        <h3>Degustaciones</h3>
+        <div id="searchTastings"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Últimas degustaciones</h3>
+    <div id="tastingsList"></div>
+  </div>
+
+  <div class="card">
+    <h3>Locales</h3>
+    <div id="localsList"></div>
+  </div>
+
+  <div class="card">
+    <h3>Cervezas</h3>
+    <div id="beersList"></div>
+  </div>
+
+  <div class="card">
+    <h3>Solicitudes entrantes</h3>
+    <div id="incomingRequests"></div>
+  </div>
+
+  <div class="card">
+    <h3>Administración (simulada)</h3>
+    <div class="small">Activa cuentas recién registradas para que puedan iniciar sesión</div>
+    <div id="adminPanelHome"></div>
+  </div>
+
+  <div class="footer">Proyecto Ciclo1 - localStorage demo</div>
+</div>
+
+<script>
+// populate selects and admin panel
+function loadSelects(){
+  const beers = window.app.DB.get('beers')||[]; const locals = window.app.DB.get('locals')||[];
+  const sb = document.getElementById('tastingBeer'); const sl = document.getElementById('tastingLocal');
+  sb.innerHTML = ''; sl.innerHTML = '';
+  beers.forEach(b=>{ const o=document.createElement('option'); o.value=b.name; o.textContent=b.name+' ('+b.style+')'; sb.appendChild(o); });
+  locals.forEach(l=>{ const o=document.createElement('option'); o.value=l.name; o.textContent=l.name; sl.appendChild(o); });
+}
+function createTastingHandler(){
+  const beer = document.getElementById('tastingBeer').value;
+  const local = document.getElementById('tastingLocal').value;
+  const rating = document.getElementById('tastingRating').value;
+  const comment = document.getElementById('tastingComment').value;
+  const username = window.app.getSessionUsername();
+  if(!username){ alert('Inicia sesión'); window.location.href='login.html'; return; }
+  const t = { id: window.app.uid('t_'), creatorUsername: username, beerName: beer, localName: local, rating: rating?parseFloat(rating):null, comment, createdAt: new Date().toISOString() };
+  window.app.createTasting(t);
+  alert('Degustación creada');
+  window.location.reload();
+}
+
+function renderAdminPanelHome(){
+  const users = window.app.DB.get('users')||[]; const container = document.getElementById('adminPanelHome'); container.innerHTML='';
+  users.forEach(u=>{ const d=document.createElement('div'); d.className='list-item'; d.innerHTML='<div><strong>'+u.username+'</strong> <div class="small">'+(u.name||'')+'</div></div>'; const r=document.createElement('div'); if(u.active) r.innerHTML='<span class="badge">Activo</span>'; else{ const b=document.createElement('button'); b.className='tag'; b.textContent='Activar'; b.onclick=()=>{ u.active=true; window.app.DB.set('users', users); alert('Activado'); renderAdminPanelHome(); }; r.appendChild(b);} d.appendChild(r); container.appendChild(d); });
+}
+
+loadSelects(); renderAdminPanelHome(); // initial
+</script>
+</body>
+</html>

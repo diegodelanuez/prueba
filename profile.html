@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Perfil - Ciclo1 Web App</title>
+<link rel="stylesheet" href="styles.css"/>
+<script src="app.js" defer></script>
+<script>
+document.addEventListener('DOMContentLoaded', ()=> {
+  const username = window.app.getSessionUsername();
+  if(!username){ window.location.href='login.html'; return; }
+  const users = window.app.DB.get('users')||[]; const u = users.find(x=>x.username===username);
+  if(!u){ window.location.href='login.html'; return; }
+  document.getElementById('usernameShow').textContent = u.username;
+  document.getElementById('nameShow').value = u.name || '';
+  document.getElementById('surnameShow').value = u.surname || '';
+  document.getElementById('emailShow').value = u.email || '';
+  document.getElementById('locationShow').value = u.location || '';
+  document.getElementById('bioShow').value = u.bio || '';
+  renderFavorites(u);
+});
+
+function renderFavorites(u){
+  document.getElementById('favBeers').textContent = (u.favoriteBeers||[]).join(', ') || '—';
+  document.getElementById('favLocals').textContent = (u.favoriteLocals||[]).join(', ') || '—';
+}
+
+function saveProfile(){
+  const username = window.app.getSessionUsername();
+  if(!username) return;
+  const users = window.app.DB.get('users')||[]; const idx = users.findIndex(x=>x.username===username);
+  users[idx].name = document.getElementById('nameShow').value;
+  users[idx].surname = document.getElementById('surnameShow').value;
+  users[idx].email = document.getElementById('emailShow').value;
+  users[idx].location = document.getElementById('locationShow').value;
+  users[idx].bio = document.getElementById('bioShow').value;
+  window.app.DB.set('users', users);
+  alert('Perfil actualizado');
+  renderFavorites(users[idx]);
+}
+
+function changeUsername(){
+  const oldU = window.app.getSessionUsername();
+  const newU = prompt('Nuevo username', oldU);
+  if(!newU) return;
+  const users = window.app.DB.get('users')||[];
+  if(users.find(x=>x.username===newU)){ alert('Usuario ya existe'); return; }
+  const idx = users.findIndex(x=>x.username===oldU);
+  users[idx].username = newU;
+  window.app.DB.set('users', users);
+  // update friendRequests and tastings
+  const fr = window.app.DB.get('friendRequests')||[]; fr.forEach(r=>{ if(r.fromUsername===oldU) r.fromUsername=newU; if(r.toUsername===oldU) r.toUsername=newU; }); window.app.DB.set('friendRequests', fr);
+  const tast = window.app.DB.get('tastings')||[]; tast.forEach(t=>{ if(t.creatorUsername===oldU) t.creatorUsername=newU; }); window.app.DB.set('tastings', tast);
+  window.app.setSessionUsername(newU);
+  alert('Username cambiado');
+  document.getElementById('usernameShow').textContent = newU;
+}
+
+function sendFriend(){
+  const to = document.getElementById('friendTo').value.trim();
+  const from = window.app.getSessionUsername();
+  if(!to){ alert('Introduce usuario'); return; }
+  if(to === from){ alert('No puedes solicitarte a ti mismo'); return; }
+  const found = window.app.findUserByUsername(to);
+  if(!found){ alert('Usuario no encontrado'); return; }
+  if(window.app.sendFriendRequest(from,to)){ alert('Solicitud enviada'); } else alert('Solicitud ya enviada');
+}
+
+function viewMyRequests(){
+  const username = window.app.getSessionUsername();
+  const fr = window.app.DB.get('friendRequests')||[];
+  const mine = fr.filter(r=>r.fromUsername===username || r.toUsername===username);
+  const container = document.getElementById('myRequests'); container.innerHTML='';
+  if(mine.length===0) return container.innerHTML = '<div class="small">Sin solicitudes</div>';
+  mine.forEach(r=>{
+    const d = document.createElement('div'); d.className='list-item';
+    d.innerHTML = '<div>'+r.fromUsername+' → '+r.toUsername+' <div class="small">'+r.status+'</div></div>';
+    container.appendChild(d);
+  });
+}
+
+function listFriends(){
+  const username = window.app.getSessionUsername(); const users = window.app.DB.get('users')||[]; const u = users.find(x=>x.username===username); const container = document.getElementById('friendsList'); container.innerHTML='';
+  (u.friends||[]).forEach(f=>{ const d=document.createElement('div'); d.className='list-item'; d.textContent=f; container.appendChild(d); });
+}
+</script>
+</head>
+<body>
+<div class="container">
+  <div class="card header">
+    <div><h1>Perfil</h1><div class="small">Gestiona tus datos</div></div>
+    <div>
+      <nav>
+        <a href="home.html">Inicio</a>
+        <a href="#" onclick="window.app.clearSession(); window.location.href='login.html'">Salir</a>
+      </nav>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Mi perfil — <span id="usernameShow"></span></h2>
+    <label>Nombre <input id="nameShow" class="form-input"></label>
+    <label>Apellidos <input id="surnameShow" class="form-input"></label>
+    <label>Email <input id="emailShow" class="form-input"></label>
+    <label>Localidad <input id="locationShow" class="form-input"></label>
+    <label>Presentación <textarea id="bioShow" class="form-input"></textarea></label>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" onclick="saveProfile()">Guardar</button>
+      <button class="tag" onclick="changeUsername()">Cambiar username</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Favoritos</h3>
+    <div><strong>Cervezas:</strong> <span id="favBeers">—</span></div>
+    <div><strong>Locales:</strong> <span id="favLocals">—</span></div>
+  </div>
+
+  <div class="card">
+    <h3>Solicitudes y amigos</h3>
+    <label>Enviar solicitud a (username) <input id="friendTo" class="form-input"></label>
+    <div class="row" style="margin-top:8px"><button class="btn" onclick="sendFriend()">Enviar solicitud</button><button class="tag" onclick="viewMyRequests()">Ver mis solicitudes</button></div>
+    <div id="myRequests" style="margin-top:10px"></div>
+    <h4 style="margin-top:12px">Amigos</h4>
+    <div id="friendsList"></div>
+  </div>
+
+  <div class="card">
+    <h3>Administración (simulada)</h3>
+    <div class="small">Activa cuentas recién registradas</div>
+    <div id="adminProfile"></div>
+  </div>
+
+  <div class="footer">Proyecto Ciclo1 - localStorage demo</div>
+</div>
+
+<script>
+function renderAdminProfile(){
+  const users = window.app.DB.get('users')||[]; const container = document.getElementById('adminProfile'); container.innerHTML='';
+  users.forEach(u=>{ const d=document.createElement('div'); d.className='list-item'; d.innerHTML='<div><strong>'+u.username+'</strong></div>'; const r=document.createElement('div'); if(u.active) r.innerHTML='<span class="badge">Activo</span>'; else { const b=document.createElement('button'); b.className='tag'; b.textContent='Activar'; b.onclick=()=>{ u.active=true; window.app.DB.set('users', users); alert('Activado'); renderAdminProfile(); }; r.appendChild(b); } d.appendChild(r); container.appendChild(d); });
+}
+renderAdminProfile(); viewMyRequests(); listFriends();
+</script>
+</body>
+</html>

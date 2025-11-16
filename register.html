@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Registro - Ciclo1 Web App</title>
+<link rel="stylesheet" href="styles.css"/>
+<script src="app.js" defer></script>
+<script>
+document.addEventListener('DOMContentLoaded', ()=> {
+  const form = document.getElementById('regForm');
+  form.addEventListener('submit', (e)=>{
+    e.preventDefault();
+    const data = {
+      id: window.app.uid('u_'),
+      name: document.getElementById('name').value.trim(),
+      surname: document.getElementById('surname').value.trim(),
+      username: document.getElementById('username').value.trim(),
+      email: document.getElementById('email').value.trim(),
+      dob: document.getElementById('dob').value,
+      location: document.getElementById('location').value.trim(),
+      bio: document.getElementById('bio').value.trim(),
+      password: document.getElementById('password').value,
+      friends: [],
+      favoriteBeers: [],
+      favoriteLocals: [],
+      active: true
+    };
+    if(!data.username || !data.password){ alert('Usuario y contraseña obligatorios'); return; }
+    if(window.app.findUserByUsername(data.username)){ alert('El username ya existe'); return; }
+    window.app.saveUser(data);
+    alert('Registrado. Pide a un administrador que active la cuenta (simulado).');
+    window.location.href = 'login.html';
+  });
+});
+</script>
+</head>
+<body>
+<div class="container">
+  <div class="card header">
+    <div>
+      <h1>Registro</h1>
+      <div class="small">Crea tu cuenta</div>
+    </div>
+    <div>
+      <a href="login.html">Iniciar sesión</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Formulario de registro</h2>
+    <form id="regForm" class="grid">
+      <label>Nombre <input id="name" class="form-input"></label>
+      <label>Apellidos <input id="surname" class="form-input"></label>
+      <label>Usuario <input id="username" class="form-input" required></label>
+      <label>Email <input id="email" type="email" class="form-input"></label>
+      <label>Fecha nacimiento <input id="dob" type="date" class="form-input"></label>
+      <label>Localidad <input id="location" class="form-input"></label>
+      <label>Presentación <textarea id="bio" class="form-input"></textarea></label>
+      <label>Contraseña <input id="password" type="password" class="form-input" required></label>
+      <button class="btn">Registrarse</button>
+    </form>
+  </div>
+
+  <div class="footer">Proyecto Ciclo1 - Demo local con localStorage</div>
+</div>
+</body>
+</html>
